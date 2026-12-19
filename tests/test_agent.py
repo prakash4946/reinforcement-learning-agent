@@ -60,7 +60,7 @@ class TestAgent(unittest.TestCase):
         self.assertAlmostEqual(DQNAgent.epsilon_at(5000), 0.05)
         agent = DQNAgent(batch=4, target_sync=2)
         state = np.zeros(25); state[0] = 1
-        for _ in range(6):
+        for _ in range(5):  # 2 gradient steps -> target syncs on the 2nd
             agent.observe(state, 0, 0.0, state, False)
         np.testing.assert_array_equal(agent.target.W1, agent.online.W1)
 
