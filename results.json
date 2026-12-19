@@ -1,0 +1,18 @@
+{
+  "environment": "custom 5x5 gridworld, random starts, goal +1, traps -1, step penalty -0.02, max 50 steps",
+  "train_episodes": 1200,
+  "train_return_first_100_mean": -0.4294,
+  "train_return_last_100_mean": 0.908,
+  "gradient_steps": 6728,
+  "eval_episodes": 200,
+  "dqn_greedy_evaluation": {
+    "mean_return": 0.936,
+    "goal_rate": 1.0,
+    "mean_episode_length": 4.2
+  },
+  "random_baseline_evaluation": {
+    "mean_return": -0.7963,
+    "goal_rate": 0.19,
+    "mean_episode_length": 10.3
+  }
+}
