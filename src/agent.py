@@ -14,9 +14,23 @@ from collections import deque
 import numpy as np
 
 
+MAX_DIM = 4_096
+MAX_CAPACITY = 1_000_000
+
+
+def _check_dim(value, name, maximum=MAX_DIM):
+    if (not isinstance(value, int) or isinstance(value, bool)
+            or not 1 <= value <= maximum):
+        raise ValueError(f"{name} must be an integer in [1, {maximum}]")
+
+
 class QNetwork:
     def __init__(self, state_dim: int = 25, hidden: int = 64,
                  n_actions: int = 4, seed: int = 2):
+        _check_dim(state_dim, "state_dim")
+        _check_dim(hidden, "hidden")
+        _check_dim(n_actions, "n_actions")
+        self.state_dim, self.n_actions = state_dim, n_actions
         rng = np.random.default_rng(seed)
         self.W1 = rng.normal(0, np.sqrt(2 / state_dim), (state_dim, hidden))
         self.b1 = np.zeros(hidden)
@@ -43,10 +57,33 @@ class QNetwork:
         return q, (states, h1_pre, h1, h2_pre, h2)
 
     def predict(self, states: np.ndarray) -> np.ndarray:
-        return self.forward(np.atleast_2d(states))[0]
+        try:
+            states = np.atleast_2d(np.asarray(states, dtype=float))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("states must be numeric") from exc
+        if states.ndim != 2 or states.shape[1] != self.state_dim \
+                or states.shape[0] == 0 or not np.all(np.isfinite(states)):
+            raise ValueError(f"states must be finite with shape "
+                             f"(N, {self.state_dim})")
+        return self.forward(states)[0]
 
     def train_batch(self, states, actions, targets, lr: float = 1e-3) -> float:
         """One Adam step on Huber TD loss for the taken actions."""
+        states = np.atleast_2d(np.asarray(states, dtype=float))
+        actions = np.asarray(actions)
+        targets = np.asarray(targets, dtype=float)
+        if states.ndim != 2 or states.shape[1] != self.state_dim \
+                or len(states) == 0 or len(actions) != len(states) \
+                or len(targets) != len(states) \
+                or not np.all(np.isfinite(states)) \
+                or not np.all(np.isfinite(targets)) \
+                or actions.min() < 0 or actions.max() >= self.n_actions \
+                or not np.all(actions == actions.astype(int)):
+            raise ValueError("states/actions/targets must be aligned, "
+                             "finite, with valid action ids")
+        if not np.isfinite(lr) or lr <= 0:
+            raise ValueError("lr must be finite and positive")
+        actions = actions.astype(int)
         q, (x, h1_pre, h1, h2_pre, h2) = self.forward(states)
         n = len(states)
         q_taken = q[np.arange(n), actions]
@@ -77,12 +114,16 @@ class QNetwork:
 
 class ReplayBuffer:
     def __init__(self, capacity: int = 20_000):
+        _check_dim(capacity, "capacity", MAX_CAPACITY)
         self.buffer = deque(maxlen=capacity)
 
     def push(self, state, action, reward, next_state, done) -> None:
         self.buffer.append((state, action, reward, next_state, done))
 
     def sample(self, batch: int, rng: np.random.Generator):
+        _check_dim(batch, "batch", MAX_CAPACITY)
+        if len(self.buffer) == 0:
+            raise ValueError("cannot sample from an empty replay buffer")
         idx = rng.integers(0, len(self.buffer), size=batch)
         rows = [self.buffer[i] for i in idx]
         states = np.array([r[0] for r in rows])
@@ -99,6 +140,12 @@ class ReplayBuffer:
 class DQNAgent:
     def __init__(self, gamma: float = 0.95, lr: float = 1e-3,
                  batch: int = 64, target_sync: int = 200, seed: int = 2):
+        if not np.isfinite(gamma) or not 0.0 <= gamma <= 1.0:
+            raise ValueError("gamma must be in [0, 1]")
+        if not np.isfinite(lr) or lr <= 0:
+            raise ValueError("lr must be finite and positive")
+        _check_dim(batch, "batch", MAX_CAPACITY)
+        _check_dim(target_sync, "target_sync", MAX_CAPACITY)
         self.online = QNetwork(seed=seed)
         self.target = self.online.clone()
         self.buffer = ReplayBuffer()
@@ -108,6 +155,8 @@ class DQNAgent:
         self.rng = np.random.default_rng(seed + 100)
 
     def act(self, state, epsilon: float) -> int:
+        if not np.isfinite(epsilon) or not 0.0 <= epsilon <= 1.0:
+            raise ValueError("epsilon must be in [0, 1]")
         if self.rng.random() < epsilon:
             return int(self.rng.integers(4))
         return int(np.argmax(self.online.predict(state)[0]))
@@ -129,5 +178,8 @@ class DQNAgent:
     @staticmethod
     def epsilon_at(episode: int, start: float = 1.0, end: float = 0.05,
                    decay_episodes: int = 600) -> float:
+        if episode < 0 or decay_episodes <= 0 \
+                or not (0 < end <= start <= 1):
+            raise ValueError("episode/decay/start/end are out of range")
         frac = min(1.0, episode / decay_episodes)
         return start * (end / start) ** frac

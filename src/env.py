@@ -47,7 +47,13 @@ class GridWorld:
         return obs
 
     def step(self, action: int):
-        dr, dc = ACTIONS[action]
+        # Reject out-of-range actions explicitly: a negative index would
+        # otherwise silently wrap to a different action.
+        if (not isinstance(action, (int, np.integer))
+                or isinstance(action, bool)
+                or not 0 <= int(action) < len(ACTIONS)):
+            raise ValueError(f"action must be an integer in [0, {len(ACTIONS)})")
+        dr, dc = ACTIONS[int(action)]
         nxt = (self.pos[0] + dr, self.pos[1] + dc)
         if (0 <= nxt[0] < GRID and 0 <= nxt[1] < GRID
                 and nxt not in OBSTACLES):
