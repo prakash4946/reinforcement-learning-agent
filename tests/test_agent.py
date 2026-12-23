@@ -65,5 +65,37 @@ class TestAgent(unittest.TestCase):
         np.testing.assert_array_equal(agent.target.W1, agent.online.W1)
 
 
+class TestInputValidation(unittest.TestCase):
+    def test_negative_or_out_of_range_action_rejected(self):
+        env = GridWorld(seed=0)
+        env.reset()
+        for action in (-1, 4, 1.5, "left"):
+            with self.assertRaisesRegex(ValueError, "action"):
+                env.step(action)
+
+    def test_network_and_buffer_bounds(self):
+        with self.assertRaises(ValueError):
+            QNetwork(hidden=10**9)
+        with self.assertRaises(ValueError):
+            ReplayBuffer(capacity=0)
+        with self.assertRaisesRegex(ValueError, "empty"):
+            ReplayBuffer(capacity=4).sample(2, np.random.default_rng(0))
+        net = QNetwork()
+        with self.assertRaisesRegex(ValueError, "states"):
+            net.predict(np.zeros((2, 10)))
+        with self.assertRaises(ValueError):
+            net.train_batch(np.zeros((2, 25)), np.array([0, 99]),
+                            np.zeros(2))
+
+    def test_agent_hyperparameter_bounds(self):
+        with self.assertRaises(ValueError):
+            DQNAgent(gamma=2.0)
+        with self.assertRaises(ValueError):
+            DQNAgent(batch=0)
+        agent = DQNAgent()
+        with self.assertRaisesRegex(ValueError, "epsilon"):
+            agent.act(np.zeros(25), epsilon=2.0)
+
+
 if __name__ == "__main__":
     unittest.main()
